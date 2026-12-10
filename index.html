@@ -423,11 +423,6 @@
       const ammoText = document.getElementById("ammo-current");
       const reserveText = document.getElementById("ammo-reserve");
 
-      if (!window.THREE) {
-        loading.textContent = "無法載入 3D 引擎，請確認網路連線後重新整理。";
-        return;
-      }
-
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(0x171b19);
       scene.fog = new THREE.FogExp2(0x171b19, 0.025);

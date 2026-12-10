@@ -12,7 +12,7 @@
 
 ## 執行
 
-用最新版 Chrome 或 Edge 開啟 `index.html`。遊戲使用 CDN 載入 Three.js，因此首次開啟時需要網路連線。
+用本機伺服器開啟遊戲，例如在專案資料夾執行 `python -m http.server 8000`，再以瀏覽器開啟 `http://localhost:8000/index.html`。也可用最新版 Chrome 或 Edge 開啟 `index.html`。遊戲使用 CDN 載入 Three.js，因此首次開啟時需要網路連線。
 
 ## 功能
 
