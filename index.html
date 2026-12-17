@@ -404,8 +404,18 @@
   </section>
   <div class="loading" id="loading">正在載入戰場…</div>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.152.2/three.min.js"></script>
-  <script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.152.2/examples/jsm/"
+      }
+    }
+  </script>
+  <script type="module">
+    import * as THREE from "three";
+    import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
     (() => {
       "use strict";
 
@@ -468,6 +478,9 @@
         blood: new THREE.MeshStandardMaterial({ color: 0x4f2521, roughness: 0.98 })
       };
 
+      const proceduralEnvironment = new THREE.Group();
+      scene.add(proceduralEnvironment);
+
       const weapon = new THREE.Group();
       const weaponBody = new THREE.MeshStandardMaterial({ color: 0x252a27, roughness: 0.42, metalness: 0.62 });
       const weaponGrip = new THREE.MeshStandardMaterial({ color: 0x55483a, roughness: 0.86 });
@@ -494,16 +507,16 @@
       const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), mats.floor);
       floor.rotation.x = -Math.PI / 2;
       floor.receiveShadow = true;
-      scene.add(floor);
+      proceduralEnvironment.add(floor);
 
       const grid = new THREE.GridHelper(80, 40, 0x686b5c, 0x55584d);
       grid.position.y = 0.012;
       grid.material.transparent = true;
       grid.material.opacity = 0.19;
-      scene.add(grid);
+      proceduralEnvironment.add(grid);
 
       function addWall(width, height, depth, x, y, z, material = mats.wall) {
-        box(scene, width, height, depth, material, x, y, z);
+        box(proceduralEnvironment, width, height, depth, material, x, y, z);
       }
 
       addWall(34, 5, 0.6, 0, 2.5, -17);
@@ -513,13 +526,13 @@
 
       for (let i = 0; i < 10; i += 1) {
         const x = -14 + i * 3.1;
-        box(scene, 2.3, 0.12, 0.08, i % 2 ? mats.warning : mats.dark, x, 0.42, -16.66, false);
+        box(proceduralEnvironment, 2.3, 0.12, 0.08, i % 2 ? mats.warning : mats.dark, x, 0.42, -16.66, false);
       }
 
       function addCrate(x, z, scale = 1) {
         const group = new THREE.Group();
         group.position.set(x, 0, z);
-        scene.add(group);
+        proceduralEnvironment.add(group);
         const w = 1.45 * scale;
         const h = 1.2 * scale;
         const d = 1.15 * scale;
@@ -536,8 +549,8 @@
       ].forEach(([x, z, scale]) => addCrate(x, z, scale));
 
       function addPillar(x, z, height = 4) {
-        box(scene, 0.72, height, 0.72, mats.dark, x, height / 2, z);
-        box(scene, 1.05, 0.16, 1.05, mats.metal, x, height - 0.15, z);
+        box(proceduralEnvironment, 0.72, height, 0.72, mats.dark, x, height / 2, z);
+        box(proceduralEnvironment, 1.05, 0.16, 1.05, mats.metal, x, height - 0.15, z);
       }
       [[-15, -15], [15, -15], [-15, 15], [15, 15], [0, -16]].forEach(([x, z]) => addPillar(x, z));
 
@@ -547,12 +560,12 @@
         barrel.position.set(x, 0.56, z);
         barrel.castShadow = true;
         barrel.receiveShadow = true;
-        scene.add(barrel);
+        proceduralEnvironment.add(barrel);
         for (const y of [0.28, 0.75]) {
           const ring = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.035, 6, 14), mats.dark);
           ring.rotation.x = Math.PI / 2;
           ring.position.set(x, y, z);
-          scene.add(ring);
+          proceduralEnvironment.add(ring);
         }
       }
       [[-6, 2], [6, -2], [12, 12], [-12, -11]].forEach(([x, z]) => addBarrel(x, z));
@@ -565,8 +578,70 @@
         stain.rotation.x = -Math.PI / 2;
         stain.position.set((Math.random() - 0.5) * 28, 0.02, (Math.random() - 0.5) * 28);
         stain.scale.set(1.7, 0.55, 1);
-        scene.add(stain);
+        proceduralEnvironment.add(stain);
       }
+
+      const exteriorLoader = new GLTFLoader();
+      const exteriorCollisionMeshes = [];
+      const collisionRaycaster = new THREE.Raycaster();
+      const collisionDirections = [
+        new THREE.Vector3(1, 0, 0),
+        new THREE.Vector3(-1, 0, 0),
+        new THREE.Vector3(0, 0, 1),
+        new THREE.Vector3(0, 0, -1),
+        new THREE.Vector3(0.7071, 0, 0.7071),
+        new THREE.Vector3(-0.7071, 0, 0.7071),
+        new THREE.Vector3(0.7071, 0, -0.7071),
+        new THREE.Vector3(-0.7071, 0, -0.7071)
+      ];
+      exteriorLoader.load(
+        "./abandoned_city_street.glb",
+        (gltf) => {
+          const exterior = gltf.scene;
+          exterior.updateMatrixWorld(true);
+
+          let bounds = new THREE.Box3().setFromObject(exterior);
+          const sourceSize = bounds.getSize(new THREE.Vector3());
+          const scale = 34 / Math.max(sourceSize.x, sourceSize.z, 0.001);
+          exterior.scale.setScalar(scale);
+          exterior.updateMatrixWorld(true);
+
+          bounds = new THREE.Box3().setFromObject(exterior);
+          const center = bounds.getCenter(new THREE.Vector3());
+          exterior.position.set(-center.x, -bounds.min.y + 0.02, -center.z);
+          exterior.updateMatrixWorld(true);
+
+          exterior.traverse((child) => {
+            if (!child.isMesh) return;
+            child.castShadow = true;
+            child.receiveShadow = true;
+            exteriorCollisionMeshes.push(child);
+            const materials = Array.isArray(child.material) ? child.material : [child.material];
+            for (const material of materials) {
+              if (material && material.map) material.map.colorSpace = THREE.SRGBColorSpace;
+              if (material) material.envMapIntensity = 0.65;
+            }
+          });
+
+          proceduralEnvironment.visible = false;
+          scene.add(exterior);
+          loading.hidden = true;
+          showStatus("廢棄城市街道已載入", 2200);
+        },
+        (progress) => {
+          if (progress.total > 0) {
+            loading.textContent = `正在載入廢棄城市街道… ${Math.round(progress.loaded / progress.total * 100)}%`;
+          }
+        },
+        (error) => {
+          console.error("Failed to load abandoned city street GLB.", error);
+          loading.textContent = "廢棄城市街道載入失敗";
+          window.setTimeout(() => {
+            loading.hidden = true;
+            proceduralEnvironment.visible = true;
+          }, 2200);
+        }
+      );
 
       const player = {
         health: 100,
@@ -612,6 +687,7 @@
       function makeAlien(x, z, wave) {
         const group = new THREE.Group();
         group.position.set(x, 0, z);
+        group.scale.setScalar(1.15);
         group.userData = {
           health: 1 + Math.floor((wave - 1) / 2),
           speed: 0.73 + wave * 0.075 + Math.random() * 0.16,
@@ -787,9 +863,25 @@
         player.wave = wave;
         const count = 4 + wave * 2;
         for (let i = 0; i < count; i += 1) {
-          const angle = (i / count) * Math.PI * 2 + Math.random() * 0.45;
-          const radius = 12.5 + Math.random() * 2.5;
-          makeAlien(Math.sin(angle) * radius, Math.cos(angle) * radius, wave);
+          const forwardDirection = new THREE.Vector3(
+            -Math.sin(player.yaw),
+            0,
+            -Math.cos(player.yaw)
+          );
+          const rightDirection = new THREE.Vector3(
+            forwardDirection.z * -1,
+            0,
+            forwardDirection.x
+          );
+          const lateral = (i - (count - 1) / 2) * 1.55;
+          const distance = 7.5 + (i % 2) * 1.8;
+          const desired = new THREE.Vector3(
+            camera.position.x + forwardDirection.x * distance + rightDirection.x * lateral,
+            1.25,
+            camera.position.z + forwardDirection.z * distance + rightDirection.z * lateral
+          );
+          const spawn = findValidEnemySpawnAt(desired);
+          makeAlien(spawn.x, spawn.z, wave);
         }
         updateHud();
         showStatus(`第 ${wave} 波 — ${count} 隻異星生物接近`, 2400);
@@ -946,6 +1038,56 @@
         if (player.health <= 0) endGame(false);
       }
 
+      function isPositionBlocked(position, radius) {
+        if (exteriorCollisionMeshes.length === 0) return false;
+
+        collisionRaycaster.far = radius;
+        collisionRaycaster.near = 0;
+        for (const direction of collisionDirections) {
+          collisionRaycaster.set(
+            new THREE.Vector3(position.x, 1.25, position.z),
+            direction
+          );
+          const hits = collisionRaycaster.intersectObjects(exteriorCollisionMeshes, false);
+          if (hits.length > 0 && hits[0].distance <= radius) return true;
+        }
+        return false;
+      }
+
+      function findValidEnemySpawn(preferredAngle, preferredRadius) {
+        for (let candidate = 0; candidate < 24; candidate += 1) {
+          const angle = candidate === 0
+            ? preferredAngle
+            : preferredAngle + (candidate * 0.42);
+          const radius = candidate === 0
+            ? preferredRadius
+            : 5.5 + (candidate % 7) * 1.15;
+          const position = new THREE.Vector3(
+            Math.sin(angle) * radius,
+            1.25,
+            Math.cos(angle) * radius
+          );
+          if (!isPositionBlocked(position, 0.62)) return position;
+        }
+        return new THREE.Vector3(
+          Math.sin(preferredAngle) * preferredRadius,
+          1.25,
+          Math.cos(preferredAngle) * preferredRadius
+        );
+      }
+
+      function findValidEnemySpawnAt(desiredPosition) {
+        if (!isPositionBlocked(desiredPosition, 0.62)) return desiredPosition;
+        for (const direction of collisionDirections) {
+          for (const distance of [1.2, 2.4, 3.6, 5]) {
+            const candidate = desiredPosition.clone().addScaledVector(direction, distance);
+            candidate.y = 1.25;
+            if (!isPositionBlocked(candidate, 0.62)) return candidate;
+          }
+        }
+        return desiredPosition;
+      }
+
       function updatePlayer(delta) {
         if (!player.playing || player.paused) return;
         const speed = 5.2;
@@ -958,7 +1100,11 @@
         if (player.keys.has("KeyA")) movement.sub(right);
         if (movement.lengthSq() > 0) {
           movement.normalize().multiplyScalar(speed * delta);
+          const previousPosition = camera.position.clone();
           camera.position.add(movement);
+          if (isPositionBlocked(camera.position, 0.42)) {
+            camera.position.copy(previousPosition);
+          }
         }
         camera.position.x = THREE.MathUtils.clamp(camera.position.x, -15.2, 15.2);
         camera.position.z = THREE.MathUtils.clamp(camera.position.z, -15.2, 15.2);
@@ -978,7 +1124,23 @@
           const distance = tempVec.length();
           if (distance > 1.05) {
             tempVec.normalize();
+            const previousPosition = enemy.position.clone();
             enemy.position.addScaledVector(tempVec, data.speed * delta);
+            if (isPositionBlocked(enemy.position, 0.42)) {
+              enemy.position.copy(previousPosition);
+              let movedAroundObstacle = false;
+              for (const direction of collisionDirections) {
+                const tangentPosition = previousPosition.clone().addScaledVector(direction, data.speed * delta);
+                tangentPosition.y = previousPosition.y;
+                if (!isPositionBlocked(tangentPosition, 0.42)) {
+                  enemy.position.copy(tangentPosition);
+                  movedAroundObstacle = true;
+                  break;
+                }
+              }
+              if (!movedAroundObstacle) enemy.position.copy(previousPosition);
+              enemy.position.y = 0;
+            }
             enemy.rotation.y = Math.atan2(-tempVec.x, -tempVec.z);
             enemy.position.y = Math.abs(Math.sin(time * 5 + data.phase)) * 0.045;
             data.attackTime = Math.max(0, data.attackTime - delta);
@@ -1087,7 +1249,6 @@
       }
 
       requestAnimationFrame(animate);
-      loading.hidden = true;
     })();
   </script>
 </body>
